@@ -14,6 +14,8 @@ set(USE_TLS ON CACHE BOOL "" FORCE)
 set(USE_OPEN_SSL ON CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_PATCH ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ixwebsocket/receive-times.patch)
 file(SHA256 ${IXWEBSOCKET_PATCH} IXWEBSOCKET_PATCH_SHA256)
+# Re-run CMake when the patch changes, so a plain build picks up an edited patch.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${IXWEBSOCKET_PATCH})
 FetchContent_Declare(ixwebsocket
         GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git
         GIT_TAG        64fae7676bd8fe31f7cb4bcde7a6841892dad65e  # v12.0.1

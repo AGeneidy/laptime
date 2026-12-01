@@ -16,6 +16,87 @@ only loosely. Benchmarks replay recorded trades and are the ones to compare clos
 
 ---
 
+## 2026-12-01: Busy-polling the socket
+
+**Change:** the IXWebSocket patch makes the socket thread call `poll()` with a timeout of 0
+once the connection is open, so it spins instead of sleeping until data arrives.
+`LAPTIME_BUSY_POLL=0` in the environment turns it off. Everything else is the code of the
+baseline entry below.
+
+**Machines and conditions:** as in the baseline. Neither machine is tuned, so the spinning
+thread shares its core with everything else.
+
+**Runs:** 60 seconds each, busy-polling on, Mac at 10:56 and Linux at 10:57. Compared with
+the two busy-poll-off runs of the same code that morning (the baseline at 10:18/10:19, and
+a repeat at 10:48/10:49), shown as a range.
+
+### Medians, µs
+
+| Stage | Mac, off | Mac, on | Linux, off | Linux, on |
+|---|---|---|---|---|
+| read + TLS (wake → read) | 161.3 – 201.8 | **18.8** | 86.1 – 107.4 | **17.3** |
+| decode (read → t0) | 10.2 – 10.4 | **0.5** | 6.5 – 6.7 | **0.7** |
+| parse, encode, enqueue (t0 → t1) | 19.0 – 19.2 | **2.9** | 5.5 – 9.8 | **3.2** |
+| total (wake → t1) | 837.1 – 880.3 | **141.0** | 766.1 – 798.3 | **187.7** |
+
+### p99, µs
+
+| Stage | Mac, off | Mac, on | Linux, off | Linux, on |
+|---|---|---|---|---|
+| read + TLS | 302.5 – 725.5 | **249.7** | 218.1 – 297.4 | **67.3** |
+| parse, encode, enqueue | 187.5 – 190.3 | **41.2** | 129.7 – 147.5 | **34.2** |
+| total | 4666.4 – 5326.8 | **624.7** | 1964.7 – 1977.4 | **781.1** |
+
+Messages: Mac 1,961 in 163 reads (about 12 per read), Linux 4,160 in 186 reads (about 22
+per read). All delivered to Kafka on both.
+
+### Full tables, busy-polling on
+
+**Mac:**
+
+| Stage | count | min | p50 | p90 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| read + TLS (wake → read) | 163 | 3.0 | 18.8 | 64.9 | 79.7 | 249.7 | 395.0 |
+| decode (read → t0) | 163 | 0.2 | 0.5 | 3.2 | 4.8 | 47.1 | 65.2 |
+| parse, encode, enqueue (t0 → t1) | 1,961 | 2.7 | 2.9 | 5.1 | 9.5 | 41.2 | 1084.9 |
+| total (wake → t1) | 1,961 | 6.5 | 141.0 | 338.3 | 419.9 | 624.7 | 1399.8 |
+
+**Linux:**
+
+| Stage | count | min | p50 | p90 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| read + TLS (wake → read) | 186 | 4.0 | 17.3 | 32.5 | 37.9 | 67.3 | 108.4 |
+| decode (read → t0) | 186 | 0.3 | 0.7 | 2.2 | 2.8 | 6.4 | 8.2 |
+| parse, encode, enqueue (t0 → t1) | 4,160 | 3.1 | 3.2 | 4.1 | 6.6 | 34.2 | 111.9 |
+| total (wake → t1) | 4,160 | 7.6 | 187.7 | 482.4 | 579.9 | 781.1 | 941.8 |
+
+### Hottest functions on Linux (`perf`, own time)
+
+The socket thread now spends almost all of its time in the polling loop: entering and
+leaving the kernel (`entry_SYSRETQ_unsafe_stack` 26.6%, `entry_SYSCALL_64`,
+`do_syscall_64`), the kernel's poll (`do_sys_poll` 9.9%, `do_poll` 6.9%, `sock_poll` 4.3%,
+`tcp_poll` 3.0%) and IXWebSocket's own `poll()` wrappers. That is waiting, not work. The
+JSON functions of the baseline are still there, below this.
+
+### What this shows
+
+- **Every stage got faster on both machines, not only the read.** read + TLS fell 5 to
+  10 times, but decode and laptime's own work fell too: per-message work went from about
+  19 µs to 2.9 µs on the Mac and from 5.5–9.8 µs to 3.2 µs on Linux. A thread that never
+  sleeps keeps its core awake at full speed and its data in cache. The live per-message
+  work is now close to the replay benchmark (2.06 µs on Linux, 2.62 µs on the Mac).
+- **The Mac gained the most.** With the thread sleeping, the Mac was much slower than
+  Linux; with it spinning, the two are close, and the Mac's medians are slightly lower.
+  macOS appears to put an idle thread's core into a deeper or slower state than this
+  untuned Linux box does.
+- **Linux keeps the shorter tail on the read:** read + TLS p99 is 67.3 µs against
+  249.7 µs on the Mac.
+- **`total` is still far larger than its parts:** on Linux, 17.3 + 0.7 + 3.2 µs against a
+  median `total` of 187.7 µs, with about 22 messages per read. Still unexplained.
+- **The cost:** one CPU core at 100% for as long as laptime runs.
+
+---
+
 ## 2026-12-01: Baseline on the Mac and on the Linux box
 
 Measurement moves from the Mac to a Linux machine from this entry on. Development stays

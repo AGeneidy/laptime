@@ -56,10 +56,28 @@ index 25a00ce..48bd4ac 100644
          WebSocketMessage(WebSocketMessageType t,
                           const std::string& s,
 diff --git a/ixwebsocket/IXWebSocketTransport.cpp b/ixwebsocket/IXWebSocketTransport.cpp
-index fb3c40a..db5a711 100644
+index fb3c40a..40ce83a 100644
 --- a/ixwebsocket/IXWebSocketTransport.cpp
 +++ b/ixwebsocket/IXWebSocketTransport.cpp
-@@ -376,10 +376,12 @@ namespace ix
+@@ -363,7 +363,16 @@ namespace ix
+         }
+ 
+         // poll the socket
+-        PollResultType pollResult = _socket->isReadyToRead(lastingTimeoutDelayInMs);
++        // Busy-poll (local patch): once the connection is open, never sleep here. A timeout
++        // of 0 makes poll() return at once, so the thread keeps spinning on a hot core.
++        // LAPTIME_BUSY_POLL=0 in the environment turns it off (read once), to compare.
++        static const bool busyPoll = [] {
++            const char* v = std::getenv("LAPTIME_BUSY_POLL");
++            return !(v && v[0] == '0');
++        }();
++        int pollTimeoutMs =
++            (busyPoll && _readyState == ReadyState::OPEN) ? 0 : lastingTimeoutDelayInMs;
++        PollResultType pollResult = _socket->isReadyToRead(pollTimeoutMs);
+ 
+         // Make sure we send all the buffered data
+         // there can be a lot of it for large messages.
+@@ -376,10 +385,12 @@ namespace ix
          }
          else if (pollResult == PollResultType::ReadyForRead)
          {
