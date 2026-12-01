@@ -5,3 +5,4 @@ cmake-build-*/
 # IDE and OS
 .idea/
 .DS_Store
+remote.env
