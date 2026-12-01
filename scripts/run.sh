@@ -6,10 +6,13 @@
 # Runs on this machine. To run on another one, set REMOTE=user@host and REMOTE_DIR=folder
 # in remote.env (git-ignored): the code is synced there and this same script runs there.
 # `REMOTE= scripts/run.sh` forces a local run.
+# `LAPTIME_BUSY_POLL=0 scripts/run.sh` makes the socket thread sleep in poll() instead of
+# spinning (the default), to compare the two.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 secs=${1:-30}
+busy_poll=${LAPTIME_BUSY_POLL:-1}
 [[ $secs =~ ^[0-9]+$ ]] || { echo "usage: scripts/run.sh [seconds]" >&2; exit 2; }
 
 # ---- remote: sync, then run this script over there --------------------------------
@@ -18,7 +21,7 @@ if [[ -n ${REMOTE:-} ]]; then
   : "${REMOTE_DIR:?set REMOTE_DIR in remote.env}"
   rsync -az --delete --exclude build/ --exclude 'cmake-build-*/' --exclude '.idea/' \
     --exclude '.claude/' --exclude remote.env ./ "$REMOTE:$REMOTE_DIR/"
-  exec ssh "$REMOTE" "cd '$REMOTE_DIR' && REMOTE= scripts/run.sh $secs"
+  exec ssh "$REMOTE" "cd '$REMOTE_DIR' && REMOTE= LAPTIME_BUSY_POLL='$busy_poll' scripts/run.sh $secs"
 fi
 
 # ---- local: build, Kafka, run, report ---------------------------------------------
@@ -43,10 +46,10 @@ for try in {1..30}; do              # a started container is not yet a ready bro
 done
 log "kafka: ready"
 
-build/laptime > $out/run.log 2>&1 &
+LAPTIME_BUSY_POLL=$busy_poll build/laptime > $out/run.log 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT      # never leave laptime running behind us
-log "laptime: started (pid $pid)"
+log "laptime: started (pid $pid, busy-poll $([[ $busy_poll == 0* ]] && echo off || echo on))"
 sleep 2                                        # connect and warm up
 kill -0 $pid 2>/dev/null || { cat $out/run.log; die "laptime: exited at startup"; }
 
