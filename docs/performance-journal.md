@@ -31,7 +31,7 @@ in `poll()`.
 | | Mac | Linux box |
 |---|---|---|
 | CPU | Apple M2, 8 cores | AMD Ryzen 9 270, 8 cores, 16 threads, up to 5.26 GHz |
-| Memory | 8 GB | not recorded |
+| Memory | 8 GB | 32 GB (30 GiB usable; part goes to the integrated GPU) |
 | OS | macOS 15.3 | Linux 7.0.0-44 |
 | Compiler | Apple clang 17.0.0 | GCC 15.2.0 |
 | CMake | 4.4.3 | 4.2.3 |
