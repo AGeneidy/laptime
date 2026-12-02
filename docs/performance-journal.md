@@ -16,6 +16,42 @@ only loosely. Benchmarks replay recorded trades and are the ones to compare clos
 
 ---
 
+## 2026-12-02: The format-based encoder
+
+**Change:** the stream encodes with `ToJsonWithFormat`, which writes straight into the
+stream's buffer, instead of `ToJson`, which builds a JSON tree first. Selecting
+`FormatJsonEncoderConfig` returned the old encoder by mistake; that is fixed.
+
+**Runs:** Linux box, untuned, busy-polling on, 60 seconds each, counted with `--stat`.
+Before is the run of the entry below.
+
+| Median, µs | Before | After |
+|---|---|---|
+| encode | 0.8 | **0.3** |
+| parse | 1.4 | 1.4 |
+| enqueue | 0.4 | 0.4 |
+| one message's work | 2.7 | **2.1** |
+| messages ahead in the read (a count) | 16 | 31 |
+| total | 75.9 | 117.9 |
+
+| Benchmark, median of 10 | `ToJson` | `ToJsonWithFormat` |
+|---|---|---|
+| Time | 633 ns | 240 ns |
+| Allocations per trade | 20 | 0 |
+
+### What this shows
+
+- **Encoding is 0.5 µs faster per message and no longer allocates.** One message's work
+  fell from 2.7 µs to 2.1 µs. Parse and enqueue did not move.
+- **`total` rose because the second minute was twice as bursty:** 31 messages ahead at
+  the median against 16. `total` depends on the market during the run, so runs are
+  compared by the per-message rows. Each message ahead now costs about 2.4 µs
+  (its work plus the stretch between messages), against 3.0 µs.
+- **A price or quantity with no fraction is written without `.0`:** `74498`, not
+  `74498.0`.
+
+---
+
 ## 2026-12-02: Where a message's time goes
 
 **Change:** the latency table now splits one message's work into parse, encode and

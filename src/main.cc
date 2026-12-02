@@ -18,7 +18,7 @@ int Run() {
                                 "btcusdt@trade?timeUnit=MICROSECOND"},
       .sink = KafkaSinkConfig{.brokers = "localhost:9092", .topic = "trades"},
       .adaptor = BinanceAdaptorConfig{},
-      .encoder = JsonEncoderConfig{}};
+      .encoder = FormatJsonEncoderConfig{}};
 
   FeedHandler feed{FeedHandlerConfig{.streams = {config}}};
   feed.Start();
