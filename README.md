@@ -72,19 +72,31 @@ From a recorded run:
 
 ```
 binance-btcusdt                      count      min      p50      p90      p95      p99      max
-  read + TLS (wake → read)             251      7.5     92.8    216.4    245.8    492.7   7706.8
-  decode (read → t0)                   251      0.6      5.4     12.0     17.0     52.7    439.3
-  parse, encode, enqueue (t0 → t1)   7'521      3.0     18.4     21.7     29.3    155.8  19719.2
-  total (wake → t1)                  7'521     23.0    575.9   1506.5   1914.9   9724.4  21488.6
+  read + TLS (wake → read)             179      2.6      8.5     17.1     19.0     36.0     42.7
+  decode (read → t0)                   179      0.3      0.3      0.6      0.8      1.5      2.0
+  one message's work (t0 → t1)       2'484      2.5      2.7      4.4      6.7     18.4     91.6
+    parse                            2'484      1.3      1.4      2.3      2.7      5.2     79.8
+    encode                           2'484      0.8      0.8      1.3      1.5      2.5      7.7
+    enqueue                          2'484      0.3      0.4      0.9      2.6     11.3     43.2
+  between messages (t1 → next t0)    2'305      0.3      0.3      0.4      0.5      0.7      2.2
+  total (wake → t1)                  2'484      5.6     75.9    171.0    211.7    428.4    519.2
+  messages ahead in the read         2'484        0       16       44       59      104      128
 ```
 
 - **read + TLS** and **decode** happen inside IXWebSocket. A small patch,
   [third_party/ixwebsocket/receive-times.patch](third_party/ixwebsocket/receive-times.patch), which
   CMake applies, times them. One socket read can carry many messages, so these two rows count each
   read once.
-- **parse, encode, enqueue** is laptime's own work, until the Kafka produce call returns.
-- **total** runs from the moment the socket had data to the end of the enqueue. It includes any
-  wait behind earlier messages from the same read.
+- **one message's work** is laptime's own time for that message, with no waiting: **parse**
+  (message text → trades), **encode** (trades → output text) and **enqueue** (until the Kafka
+  produce call returns).
+- **between messages** is the stretch from the end of one message to the start of the next one
+  from the same read: IXWebSocket handing over the next message.
+- **total** runs from the moment the socket had data to the end of the enqueue. It includes the
+  wait behind earlier messages from the same read: for each one, its work and the stretch
+  between messages.
+- **messages ahead in the read** is a count, not a time: how many messages of the same read were
+  handled before this one.
 
 None of it includes the network, the exchange, or Kafka delivery. Messages that contain no trades
 are not counted. Each row keeps its first 10'000 samples, and the table says how many arrived after

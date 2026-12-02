@@ -169,7 +169,7 @@ void BM_ReplayStream(benchmark::State& state) {
   const int64_t elapsed = SteadyNanos() - begin;
   // Before SummarizeLatency(), which allocates to sort the samples.
   const int64_t allocations = AllocationCount() - allocations_before;
-  const LatencySummary summary = stream.SummarizeLatency().enqueue;
+  const LatencySummary summary = stream.SummarizeLatency().message;
   const int64_t trades =
       static_cast<int64_t>(summary.sample_size) + summary.dropped;
   state.SetLabel(std::format("{} trades per replay, {:.2f} µs per trade and {}",
