@@ -41,13 +41,22 @@ class FeedHandler {
       PrintLatencyHeader(out, stream->name());
       PrintLatencyRow(out, "  read + TLS (wake → read)", latency.read);
       PrintLatencyRow(out, "  decode (read → t0)", latency.decode);
-      PrintLatencyRow(out, "  parse, encode, enqueue (t0 → t1)",
-                      latency.enqueue);
+      PrintLatencyRow(out, "  one message's work (t0 → t1)",
+                      latency.message);
+      PrintLatencyRow(out, "    parse", latency.parse);
+      PrintLatencyRow(out, "    encode", latency.encode);
+      PrintLatencyRow(out, "    enqueue", latency.enqueue);
+      PrintLatencyRow(out, "  between messages (t1 → next t0)",
+                      latency.gap);
       PrintLatencyRow(out, "  total (wake → t1)", latency.total);
+      PrintCountRow(out, "  messages ahead in the read", latency.ahead);
     }
     out << '\n'
-        << "read + TLS and decode count each socket read once. total also\n"
-        << "includes waiting behind earlier messages from the same read.\n";
+        << "read + TLS and decode count each socket read once. one message's\n"
+        << "work is its own time only, split into parse, encode and enqueue.\n"
+        << "total also includes waiting behind earlier messages from the same\n"
+        << "read: for each one ahead, its work and the stretch between messages.\n"
+        << "messages ahead is a count, not a time.\n";
   }
 
   ~FeedHandler() { Stop(); }

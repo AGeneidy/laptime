@@ -60,14 +60,18 @@ void PrintLatencyHeader(std::ostream& out, const std::string_view title) {
   out << '\n';
 }
 
-void PrintLatencyRow(std::ostream& out, const std::string_view label,
-                     const LatencySummary& summary) {
+namespace {
+
+// One table row. A value is divided by `divisor` and shown with `decimals`.
+void PrintRow(std::ostream& out, const std::string_view label,
+              const LatencySummary& summary, const double divisor,
+              const int decimals) {
   out << std::format("{:<{}}{:>{}}", label, kLabelWidth,
                      WithSeparators(static_cast<int64_t>(summary.sample_size)),
                      kCountWidth);
-  const auto cell = [&out](const int64_t nanos) {
-    out << std::format("{:>{}.1f}", static_cast<double>(nanos) / 1'000,
-                       kValueWidth);
+  const auto cell = [&](const int64_t value) {
+    out << std::format("{:>{}.{}f}", static_cast<double>(value) / divisor,
+                       kValueWidth, decimals);
   };
   if (summary.sample_size > 0) {
     cell(summary.min);
@@ -83,4 +87,17 @@ void PrintLatencyRow(std::ostream& out, const std::string_view label,
                        kLabelWidth, WithSeparators(summary.dropped));
   }
 }
+
+}  // namespace
+
+void PrintLatencyRow(std::ostream& out, const std::string_view label,
+                     const LatencySummary& summary) {
+  PrintRow(out, label, summary, 1'000, 1);  // nanoseconds, shown as µs
+}
+
+void PrintCountRow(std::ostream& out, const std::string_view label,
+                   const LatencySummary& summary) {
+  PrintRow(out, label, summary, 1, 0);
+}
+
 }  // namespace laptime

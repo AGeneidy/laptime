@@ -50,6 +50,9 @@ class LatencyRecorder {
 void PrintLatencyHeader(std::ostream& out, std::string_view title);
 void PrintLatencyRow(std::ostream& out, std::string_view label,
                      const LatencySummary& summary);
+// The same row for samples that are counts, not times: printed as they are.
+void PrintCountRow(std::ostream& out, std::string_view label,
+                   const LatencySummary& summary);
 
 }  // namespace laptime
 

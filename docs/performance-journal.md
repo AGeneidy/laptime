@@ -6,13 +6,57 @@ measured, on what, and under which conditions, so later entries can be compared 
 How the numbers are produced:
 
 - **Live run:** `scripts/run.sh 60` builds, starts Kafka, runs laptime against Binance
-  for 60 seconds, then prints the latency table. On Linux it records the run with `perf`
-  and also prints the hottest functions.
+  for 60 seconds, then prints the latency table. On Linux it samples the run with `perf`
+  and prints the hottest functions, or with `--stat` counts it instead.
 - **Benchmarks:** `build/laptime_bench --benchmark_repetitions=5 --benchmark_report_aggregates_only=true`,
   medians reported.
 
 Live numbers depend on the market's message rate during the run, so compare live runs
 only loosely. Benchmarks replay recorded trades and are the ones to compare closely.
+
+---
+
+## 2026-12-02: Where a message's time goes
+
+**Change:** the latency table now splits one message's work into parse, encode and
+enqueue, and adds two rows that explain `total`: the stretch between two messages of the
+same read, and how many messages of the read were handled before each one.
+`scripts/run.sh --stat` counts the run with `perf stat` instead of sampling it.
+
+**Run:** Linux box, untuned, busy-polling on, 60 seconds, counted with `--stat` (not
+sampled). 2,484 messages in 179 socket reads, all delivered to Kafka.
+
+Per-message latency in µs, steady clock.
+
+| Stage | count | min | p50 | p90 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| read + TLS (wake → read) | 179 | 2.6 | 8.5 | 17.1 | 19.0 | 36.0 | 42.7 |
+| decode (read → t0) | 179 | 0.3 | 0.3 | 0.6 | 0.8 | 1.5 | 2.0 |
+| one message's work (t0 → t1) | 2,484 | 2.5 | 2.7 | 4.4 | 6.7 | 18.4 | 91.6 |
+| — parse | 2,484 | 1.3 | 1.4 | 2.3 | 2.7 | 5.2 | 79.8 |
+| — encode | 2,484 | 0.8 | 0.8 | 1.3 | 1.5 | 2.5 | 7.7 |
+| — enqueue | 2,484 | 0.3 | 0.4 | 0.9 | 2.6 | 11.3 | 43.2 |
+| between messages (t1 → next t0) | 2,305 | 0.3 | 0.3 | 0.4 | 0.5 | 0.7 | 2.2 |
+| total (wake → t1) | 2,484 | 5.6 | 75.9 | 171.0 | 211.7 | 428.4 | 519.2 |
+| messages ahead in the read (a count) | 2,484 | 0 | 16 | 44 | 59 | 104 | 128 |
+
+### What this shows
+
+- **`total` is large because messages queue.** They arrive in bursts: the median message
+  has 16 others of the same read ahead of it, one in ten has 44 or more, and the largest
+  read held 129. Each one ahead costs its own work plus the stretch between messages. At
+  the medians, 8.5 + 0.3 + 16 × (2.7 + 0.3) + 2.7 ≈ 60 µs of the 75.9 µs median `total`.
+  The largest `total`, 519 µs, is a message at the back of a read of over a hundred.
+- **IXWebSocket hands over the next message in 0.3 µs.** The queue is made of laptime's
+  own work, not of the library.
+- **Parsing is the largest part of a message's work:** 1.4 µs of 2.7 µs (52%), then
+  encoding at 0.8 µs (30%) and the Kafka enqueue at 0.4 µs (15%).
+- **The enqueue has the longest tail:** its p99 is 11.3 µs, 28 times its median, against
+  5.2 µs for parse and 2.5 µs for encode.
+- **The micro-benchmarks agree with the live per-step times:** parse 1.24 µs against
+  1.4 µs live, encode 0.63 µs against 0.8 µs, both together 1.95 µs against 2.2 µs
+  (`BM_Parse`, `BM_ToJson`, `BM_ParseAndEncode`, medians of 5, same day). They measure one
+  message at a time, so they cannot show the queue.
 
 ---
 
