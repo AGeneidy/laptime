@@ -5,8 +5,8 @@
 #ifndef LAPTIME_ADAPTORS_BINANCE_BINANCE_ADAPTOR_H_
 #define LAPTIME_ADAPTORS_BINANCE_BINANCE_ADAPTOR_H_
 
+#include <span>
 #include <string_view>
-#include <vector>
 
 #include "adaptors/adaptor.h"
 #include "model/trade.h"
@@ -14,7 +14,7 @@
 namespace laptime {
 
 class BinanceAdaptor final : public Adaptor {
-  std::vector<Trade> Parse(std::string_view) noexcept override;
+  std::span<Trade> Parse(std::string_view, std::span<Trade>) noexcept override;
 };
 
 }  // namespace laptime

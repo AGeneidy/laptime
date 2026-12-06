@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "nlohmann/json.hpp"
 
@@ -26,7 +26,9 @@ std::optional<double> ToDouble(const std::string& text) {
 }
 }  // namespace
 
-std::vector<Trade> BinanceAdaptor::Parse(const std::string_view text) noexcept {
+std::span<Trade> BinanceAdaptor::Parse(const std::string_view text,
+                                       std::span<Trade> buffer) noexcept {
+  if (buffer.empty()) return {};  // nowhere to put a trade
   Json msg_json = Json::parse(text, nullptr, false);
   if (msg_json.is_discarded() || !msg_json.is_object()) return {};
 
@@ -41,16 +43,17 @@ std::vector<Trade> BinanceAdaptor::Parse(const std::string_view text) noexcept {
         ToDouble(msg_json.at("q").get<std::string>());
     if (!price || !quantity) return {};
 
-    return {Trade{
-        .exchange = "binance",
-        .symbol = msg_json.at("s").get<std::string>(),
-        .trade_id = msg_json.at("t").get<int64_t>(),
-        .price = *price,
-        .quantity = *quantity,
-        .taker_side = msg_json.at("m").get<bool>() ? Side::kSell : Side::kBuy,
-        .trade_time_us = msg_json.at("T").get<int64_t>(),
-        .event_time_us = msg_json.at("E").get<int64_t>(),
-    }};
+    buffer[0].exchange = "binance";
+    buffer[0].symbol = msg_json.at("s").get<std::string>();
+    buffer[0].trade_id = msg_json.at("t").get<int64_t>();
+    buffer[0].price = *price;
+    buffer[0].quantity = *quantity;
+    buffer[0].taker_side =
+        msg_json.at("m").get<bool>() ? Side::kSell : Side::kBuy;
+    buffer[0].trade_time_us = msg_json.at("T").get<int64_t>();
+    buffer[0].event_time_us = msg_json.at("E").get<int64_t>();
+
+    return {buffer.data(), 1};
   } catch (const Json::exception&) {
     return {};  // says "trade" but a field is missing or has the wrong type
   }
