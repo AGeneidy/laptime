@@ -103,3 +103,24 @@ if(LAPTIME_BUILD_BENCHMARKS)
     target_compile_definitions(laptime_bench PRIVATE
             LAPTIME_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 endif()
+
+# --- GoogleTest ---
+option(LAPTIME_BUILD_TESTS "Build the unit tests (the *_test.cc files in src/)" ON)
+if(LAPTIME_BUILD_TESTS)
+    FetchContent_Declare(googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG        063de7e9578f82b369302001269680b4b1553359  # v1.18.0
+            GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(googletest)
+
+    enable_testing()
+    include(GoogleTest)
+    add_executable(laptime_tests
+            src/adaptors/binance/binance_adaptor_test.cc
+            src/common/latency_recorder_test.cc
+            src/encoders/json/trade_json_test.cc
+            src/feed/parse_and_encode_test.cc)
+    target_link_libraries(laptime_tests PRIVATE laptime_core GTest::gtest_main)
+    target_compile_options(laptime_tests PRIVATE -Wall -Wextra)
+    gtest_discover_tests(laptime_tests)
+endif()
