@@ -5,12 +5,15 @@
 #ifndef LAPTIME_ADAPTORS_ADAPTOR_H_
 #define LAPTIME_ADAPTORS_ADAPTOR_H_
 
+#include <cstddef>
+#include <span>
 #include <string_view>
-#include <vector>
 
 #include "model/trade.h"
 
 namespace laptime {
+
+inline constexpr size_t kTradesPerMessageCount = 50;
 
 class Adaptor {
  public:
@@ -18,7 +21,8 @@ class Adaptor {
 
   // Returns the trades in `text`: empty if it holds none or is malformed.
   // Never throws.
-  virtual std::vector<Trade> Parse(std::string_view text) noexcept = 0;
+  virtual std::span<Trade> Parse(std::string_view text,
+                                 std::span<Trade> buffer) noexcept = 0;
 };
 
 }  // namespace laptime

@@ -5,7 +5,6 @@
 #include "feed/stream.h"
 
 #include <iostream>
-#include <vector>
 
 #include "common/clock.h"
 
@@ -50,7 +49,7 @@ void Stream::OnMessage(const std::string_view str, const MessageTimes& times) {
     ahead_in_read_ = 0;
     last_end_ns_ = 0;  // no earlier message in this read yet
   }
-  const std::vector<Trade> trades = adaptor_->Parse(str);
+  const std::span<Trade> trades = adaptor_->Parse(str, trade_buffer_);
   const int64_t parsed = SteadyNanos();
   int64_t encode_ns = 0;
   int64_t lap = parsed;  // when the previous step ended

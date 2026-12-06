@@ -10,9 +10,9 @@
 #include <format>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "adaptors/adaptor.h"
 #include "adaptors/adaptor_factory.h"
@@ -95,9 +95,11 @@ BENCHMARK(BM_RecordSample);
 void BM_Parse(benchmark::State& state) {
   const std::unique_ptr<Adaptor> adaptor =
       CreateAdaptor(BinanceAdaptorConfig{});
+  std::array<Trade, kTradesPerMessageCount> slots;
+
   const int64_t allocations_before = AllocationCount();
   for (auto _ : state) {
-    std::vector<Trade> trades = adaptor->Parse(kTradeMessage);
+    std::span<Trade> trades = adaptor->Parse(kTradeMessage, slots);
     benchmark::DoNotOptimize(trades);
   }
   const int64_t allocations = AllocationCount() - allocations_before;
@@ -106,9 +108,10 @@ void BM_Parse(benchmark::State& state) {
 BENCHMARK(BM_Parse);
 
 void BM_ToJson(benchmark::State& state) {
+  std::array<Trade, kTradesPerMessageCount> slots;
   const std::unique_ptr<Adaptor> adaptor =
       CreateAdaptor(BinanceAdaptorConfig{});
-  const Trade trade = adaptor->Parse(kTradeMessage).front();
+  const Trade trade = adaptor->Parse(kTradeMessage, slots).front();
   const int64_t allocations_before = AllocationCount();
   std::array<char, kEncodeBufferBytes> buffer;
   for (auto _ : state) {
@@ -123,7 +126,8 @@ BENCHMARK(BM_ToJson);
 void BM_ToJsonWithFormat(benchmark::State& state) {
   const std::unique_ptr<Adaptor> adaptor =
       CreateAdaptor(BinanceAdaptorConfig{});
-  const Trade trade = adaptor->Parse(kTradeMessage).front();
+  std::array<Trade, kTradesPerMessageCount> slots;
+  const Trade trade = adaptor->Parse(kTradeMessage, slots).front();
   const int64_t allocations_before = AllocationCount();
   std::array<char, kEncodeBufferBytes> buffer;
   for (auto _ : state) {
@@ -138,10 +142,11 @@ BENCHMARK(BM_ToJsonWithFormat);
 void BM_ParseAndEncode(benchmark::State& state) {
   const std::unique_ptr<Adaptor> adaptor =
       CreateAdaptor(BinanceAdaptorConfig{});
+  std::array<Trade, kTradesPerMessageCount> slots;
   const int64_t allocations_before = AllocationCount();
   std::array<char, kEncodeBufferBytes> buffer;
   for (auto _ : state) {
-    for (const Trade& trade : adaptor->Parse(kTradeMessage)) {
+    for (const Trade& trade : adaptor->Parse(kTradeMessage, slots)) {
       std::string_view json = ToJson(trade, buffer);
       benchmark::DoNotOptimize(json);
     }
